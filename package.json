@@ -1,0 +1,24 @@
+{
+  "name": "aurelia",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types test/midi.test.ts && node --experimental-strip-types test/history.test.ts && node --experimental-strip-types test/chord.test.ts && node --experimental-strip-types test/export.test.ts && node --experimental-strip-types test/sampler.test.ts",
+    "tauri": "tauri",
+    "app:dev": "tauri dev",
+    "app:exe": "tauri build --no-bundle"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0"
+  },
+  "dependencies": {
+    "mp4-muxer": "^5.2.2"
+  }
+}

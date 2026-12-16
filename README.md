@@ -1,0 +1,115 @@
+# Aurelia
+
+[English](#english-guide) | [中文](#中文说明)
+
+---
+
+## English Guide
+
+### Top Bar & Playback Controls
+
+- **Audio Toggles**: **MIDI ON/OFF** and **AUDIO ON/OFF** in the top bar operate independently, letting you mute or unmute the built-in piano instrument and imported audio tracks separately.
+
+### Piano Roll
+
+- **Scroll vertically**: Mouse wheel
+- **Pan horizontally**: `Shift` + mouse wheel, or drag with the **middle mouse button**
+- **Zoom horizontally**: `Ctrl` + mouse wheel
+- **Zoom vertically**: `Ctrl` + `Shift` + mouse wheel
+- **Quick navigation**: Click/drag in the top overview bar to jump, or drag its left/right edges to zoom the viewport
+
+#### Performance Options Panel
+- **STAGE**:
+  - **Notes**: Show/hide MIDI notes on the main canvas.
+  - **Note density**: Show/hide the bottom full-track velocity overview bar (click/drag to seek).
+  - **Audio waveform**: Show/hide the imported audio waveform (played portion turns gold).
+  - **Playhead**: Show/hide the vertical playhead line (notes still animate with press and highlight feedback when hidden).
+- **HARMONY**:
+  - **Chord names**: Show/hide real-time chord names (displayed only while playing with MIDI sound enabled).
+  - **Church mode**: Show the corresponding church mode in the center of the circle of fifths.
+  - **Circle of fifths**: Show/hide the circle of fifths (highlights active pitch classes and shows the estimated key).
+  - **Pitch radar**: Show/hide the pitch radar reflecting recent pitch-class energy.
+  - **Audio spectrum**: Show/hide the bottom audio spectrum (appears only when an audio track is imported).
+- **PASSAGE**:
+  - **Continuous scroll**: When off, flips page by page; when on, notes scroll continuously to the left (playhead position is draggable).
+  - **Snap to grid**: Toggle whether wheel scrolling snaps to the current `SNAP` grid (`Ctrl` + wheel scrolls faster).
+  - **Bars per page**: Set the number of bars shown per page or viewport (default `4`).
+- **TIMING**:
+  - **MIDI delay (`s`) / or (`× 1/4`)**: Delay MIDI entry in seconds or quarter notes (mutually exclusive—editing one resets the other to zero) to align with audio intros.
+
+### Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Space` | Play / Pause |
+| `Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y`) | Undo / Redo |
+| `Ctrl+A` | Select all visible notes |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / Cut / Paste |
+| `Ctrl+B` | Duplicate selected notes |
+| `Ctrl+Q` | Quantize to current snap grid |
+| `Delete` | Delete selected notes |
+| `Alt` (hold while dragging) | Temporarily disable snapping |
+| `F` | Fit full track to view |
+| `P` | Show / hide right stats panel in Performance view |
+| `H` | Hide / show all UI |
+
+### License
+
+- Code: [MIT](LICENSE)
+- Piano samples: **Salamander Grand Piano V3** by Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) — see [`public/piano/v3/CREDITS.txt`](public/piano/v3/CREDITS.txt)
+
+---
+
+## 中文说明
+
+### 顶部与播放控制
+
+- **声音开关**：顶栏 **MIDI ON/OFF** 与 **AUDIO ON/OFF** 相互独立，可单独开关内置钢琴音源或导入的音频轨。
+
+### 钢琴卷帘页
+
+- **上下滚动**：鼠标滚轮
+- **左右平移**：`Shift` + 滚轮，或按住**鼠标中键**拖动
+- **横向缩放**：`Ctrl` + 滚轮
+- **纵向缩放**：`Ctrl` + `Shift` + 滚轮
+- **快速定位**：使用顶部「轨道总览栏」点击/拖动跳转，或拖其左右边缘缩放视野
+
+#### 演奏页设置面板
+- **STAGE**：
+  - **Notes**：显示/隐藏主画面 MIDI 音符。
+  - **Note density**：显示/隐藏底部全曲力度概览条（可点击/拖动跳转）。
+  - **Audio waveform**：显示/隐藏导入音频的波形（已播部分变金）。
+  - **Playhead**：显示/隐藏竖直播放线（隐藏后音符仍保留下沉与提亮反馈）。
+- **HARMONY**：
+  - **Chord names**：显示/隐藏实时和弦名（仅在播放且 MIDI 发声开启时显示）。
+  - **Church mode**：在五度圈圆心额外显示对应的教会调式。
+  - **Circle of fifths**：显示/隐藏五度圈（点亮当前发声音级并显示全曲调性）。
+  - **Pitch radar**：显示/隐藏展示近期音级能量的音高雷达。
+  - **Audio spectrum**：显示/隐藏底部音频频谱（仅在导入音频后出现）。
+- **PASSAGE**：
+  - **Continuous scroll**：关为按页整页翻动，开为音符连续向左流动（播放线位置可拖动）。
+  - **Snap to grid**：滚轮调进度时是否对齐当前 `SNAP` 网格（`Ctrl` + 滚轮加速）。
+  - **Bars per page**：设置每页或当前视野显示的小节数（默认 `4`）。
+- **TIMING**：
+  - **MIDI delay（`s`）/ or（`× 1/4`）**：分别按秒或四分音符设置 MIDI 延后进入时间（两项互斥，改其一另一个归零），用于对齐带前奏的音频轨。
+
+### 快捷键
+
+| 快捷键 | 功能 |
+| :--- | :--- |
+| `Space` | 播放 / 暂停 |
+| `Ctrl+Z` / `Ctrl+Shift+Z`（`Ctrl+Y`） | 撤销 / 重做 |
+| `Ctrl+A` | 全选当前可见音符 |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | 复制 / 剪切 / 粘贴 |
+| `Ctrl+B` | 复制所选音符 |
+| `Ctrl+Q` | 按当前吸附网格量化 |
+| `Delete` | 删除选中音符 |
+| `Alt`（按住拖动） | 临时关闭吸附 |
+| `F` | 适应全曲视图 |
+| `P` | 显示 / 隐藏演奏页右侧统计面板 |
+| `H` | 隐藏 / 显示全部界面 |
+
+### 许可
+
+- 代码：[MIT](LICENSE)
+- 钢琴采样：**Salamander Grand Piano V3**（Alexander Holm 录制），[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) — 详见 [`public/piano/v3/CREDITS.txt`](public/piano/v3/CREDITS.txt)

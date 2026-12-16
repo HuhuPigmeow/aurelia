@@ -1,0 +1,22 @@
+Salamander Grand Piano V3 — sample credits
+==========================================
+
+Recorded by Alexander Holm (2011), Yamaha C5.
+Source: https://archive.org/details/SalamanderGrandPianoV3
+License: Creative Commons Attribution 3.0 (CC BY 3.0)
+         https://creativecommons.org/licenses/by/3.0/
+
+Aurelia bundles 30 note roots x 4 velocity layers from the original set:
+  roots   A0, C1, D#1, F#1, A1 ... A7, C8 (one every minor third, 30 total)
+  layers  v2, v6, v10, v14 (out of the original 16 dynamics)
+
+Pitches between roots are produced by resampling (playbackRate), at most
++/- 1.5 semitones.
+
+Changes from the original recording: subset selection, mono downmix,
+first 5 seconds kept with a 0.4 s fade-out (to bound memory), '#' replaced by
+'s' in file names (URL fragment characters). No other edits.
+
+The player in src/sampler.ts is written for Aurelia; the idea follows
+d-piano (MIT, https://github.com/d-buckner/piano), itself a fork of
+@tonejs/piano (MIT, https://github.com/Tonejs/Piano).

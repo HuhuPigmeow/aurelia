@@ -1,0 +1,16 @@
+node_modules
+dist
+src-tauri/target
+src-tauri/gen
+
+# Build artifacts & archives (upload to GitHub Releases instead)
+*.exe
+*.zip
+*.msi
+
+# OS / Editor / Logs
+.DS_Store
+Thumbs.db
+*.log
+.vscode
+.idea
