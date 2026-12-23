@@ -1,10 +1,16 @@
 # Aurelia
 
-[English](#english-guide) | [中文](#中文说明)
+开源 · 非营利 · 免费的 MIDI 可视化桌面工具。  
+An open-source, free, minimalist MIDI visualizer desktop app.
+
+[English](#english-guide) | [中文](#中文说明) | [Releases](https://github.com/HuhuPigmeow/aurelia/releases)
 
 ---
 
 ## English Guide
+
+### What's New in v1.0.1
+- **Offline 60fps MP4 Export**: Switched from real-time capture to deterministic frame-by-frame rendering (1/60s fixed step) with offline 48kHz AAC audio muxing (`mp4-muxer`), offline 2048-point FFT spectrum, and progress percentage toast—eliminating frame drops and audio/video drift.
 
 ### Top Bar & Playback Controls
 
@@ -53,7 +59,7 @@
 | `P` | Show / hide right stats panel in Performance view |
 | `H` | Hide / show all UI |
 
-### License
+### License & Credits
 
 - Code: [MIT](LICENSE)
 - Piano samples: **Salamander Grand Piano V3** by Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) — see [`public/piano/v3/CREDITS.txt`](public/piano/v3/CREDITS.txt)
@@ -61,6 +67,9 @@
 ---
 
 ## 中文说明
+
+### v1.0.1 更新
+- **MP4 离线逐帧渲染（稳定 60fps）**：由实时录屏改为固定 1/60 秒步进的离线逐帧渲染，音频同步离线渲染并编码为 AAC 后经 `mp4-muxer` 封装（含 2048 点离线 FFT 频谱与进度百分比提示），不再掉帧或音画不同步。
 
 ### 顶部与播放控制
 
@@ -109,7 +118,7 @@
 | `P` | 显示 / 隐藏演奏页右侧统计面板 |
 | `H` | 隐藏 / 显示全部界面 |
 
-### 许可
+### 许可与致谢
 
 - 代码：[MIT](LICENSE)
 - 钢琴采样：**Salamander Grand Piano V3**（Alexander Holm 录制），[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) — 详见 [`public/piano/v3/CREDITS.txt`](public/piano/v3/CREDITS.txt)

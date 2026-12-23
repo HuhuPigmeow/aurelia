@@ -252,6 +252,7 @@ async function waitUntil(cond: () => boolean, timeout: number): Promise<boolean>
 }
 
 let recording = false;
+let offlineExport = false;
 let renderingWav = false;
 
 /**
@@ -272,52 +273,74 @@ async function exportVideo() {
   flushBpm();
   if (page !== "perform") setPage("perform");
   transport.pause();
-  // 从音频最前（-延时）开始录，前奏也要进视频
   transport.seek(transport.minPosition);
   roll.playhead = transport.minPosition;
   roll.playing = false;
   roll.invalidate();
-  const { ext } = pickVideoMime();
-  flashStatus(ext === "mp4" ? "RECORDING…" : "RECORDING (MP4 UNSUPPORTED → WEBM)…");
   document.body.classList.add("recording");
 
-  let recorder: StageRecorder | null = null;
+  // 离线逐帧：每帧固定 1/60 秒，不依赖实时渲染速度，画面帧数稳定在 60
+  const fps = 60;
+  const leader = 1.0;
+  const tail = 0.5;
+  const start = transport.minPosition;
+  const end = Math.max(transport.endTime, start + 0.05);
+  const totalFrames = Math.max(2, Math.ceil((leader + (end - start) + tail) * fps));
+  const recordState = transport.playbackState;
+  const recorder = new StageRecorder({
+    roll: $("roll") as HTMLCanvasElement,
+    stats: $("stats") as HTMLCanvasElement,
+    audio: transport.getRecordStream(),
+    leader,
+    // 只用来告诉封装器「要建音轨」；真正的 PCM 在 finishManual 里直接传
+    renderAudio: recordState.midi || recordState.audio ? async () => null : undefined,
+  });
   try {
-    await transport.ensureRunning(); // 先让音频上下文跑起来
-    await wait(400); // 音频图刚启动时前几百毫秒不产帧，先预热，否则音轨整体提前、音画错位
-    // 录制的音轨要在预热之后、开始录制之前创建：音轨时间轴从创建时刻算起，
-    // 提前创建会让音频比画面早（实测复用旧节点会早几百毫秒）
-    const recordState = transport.playbackState;
-    recorder = new StageRecorder({
-      roll: $("roll") as HTMLCanvasElement,
-      stats: $("stats") as HTMLCanvasElement,
-      audio: transport.getRecordStream(),
-      leader: 1,
-      // 音频不再实时录，而是录完后离线渲染整曲：音视频时间戳都从录制开始算，天然对齐
-      renderAudio: async () => {
-        if (!recordState.midi && !recordState.audio) return null;
-        const { buffer } = await renderPieceToBuffer({
-          data,
-          includeMidi: recordState.midi,
-          includeAudio: recordState.audio,
-          mutedTracks: recordState.mutedTracks,
-          audioTracks: recordState.audioTracks,
-          delay: transport.midiDelay,
-          sampleRate: 48000,
-        });
-        return buffer;
-      },
-    });
-    recorder.start();
-    await wait(1000); // 片头：静止一秒再开始流动/发声（用户要求 1.0s）
-    recorder.markPlayStart(); // 记下真正开声的时刻，音频离线渲染按它补前导静音
-    transport.play();
-    const finished = await waitUntil(() => !transport.playing && transport.position >= transport.endTime - 0.02, 15 * 60 * 1000);
-    if (!finished) toast("RECORDING TIMED OUT");
-    // 音频已结束：等画面上的动态全部归零（雷达/五度圈的平滑、音符回弹），再静止半秒
-    await waitUntil(() => stats.isSettled() && !roll.isAnimating(), 6000);
-    await wait(500);
-    const result = await recorder.stop();
+    const manual = await recorder.beginManual(fps);
+    if (!manual) {
+      toast("VIDEO EXPORT NOT SUPPORTED ON THIS DEVICE");
+      return;
+    }
+    toast("RENDERING…", 600000);
+    let buffer: AudioBuffer | null = null;
+    if (recordState.midi || recordState.audio) {
+      const res = await renderPieceToBuffer({
+        data,
+        includeMidi: recordState.midi,
+        includeAudio: recordState.audio,
+        mutedTracks: recordState.mutedTracks,
+        audioTracks: recordState.audioTracks,
+        delay: transport.midiDelay,
+        sampleRate: 48000,
+      });
+      buffer = res.buffer;
+    }
+    offlineExport = true;
+    const bands = new Uint8Array(1024);
+    const showSpectrum = audioTracks.length > 0 && roll.performanceOptions.showSpectrum;
+    for (let i = 0; i < totalFrames; i++) {
+      const fileT = i / fps;
+      const t = Math.max(start, Math.min(end, start + fileT - leader));
+      const name = roll.performanceOptions.showChord && fileT >= leader ? chord.update(t)?.name ?? "" : "";
+      setChordLabel(name);
+      if (buffer) computeSpectrum(buffer, t + transport.midiDelay, bands);
+      stats.setSpectrumBands(showSpectrum && buffer ? bands : null, showSpectrum);
+      roll.playhead = t;
+      roll.audioPlayhead = t;
+      roll.playing = true;
+      roll.renderNow();
+      stats.draw(t, 1e6 + fileT * 1000);
+      recorder.encodeStill(Math.round((i * 1e6) / fps), i % (fps * 2) === 0);
+      // 编码器有积压时让出主线程等它腾位（用较长的 sleep，界面不会一顿一顿）
+      if (recorder.queueSize > 6) {
+        while (recorder.queueSize > 6) await wait(8);
+      } else {
+        await wait(0);
+      }
+      if (i % fps === 0) toast(`RENDERING… ${Math.round((i / totalFrames) * 100)}%`, 600000);
+    }
+    offlineExport = false;
+    const result = await recorder.finishManual(buffer, leader);
     if (!result) {
       toast("RECORDING FAILED");
       return;
@@ -327,16 +350,71 @@ async function exportVideo() {
   } catch (err) {
     toast("RECORDING FAILED: " + (err as Error).message);
   } finally {
+    offlineExport = false;
     recording = false;
     document.body.classList.remove("recording");
     transport.releaseRecordStream();
   }
 }
 
-/**
- * 导出 WAV：按当前 MIDI/AUDIO 开关离线渲染整曲——开了哪个就导出哪个，两个都开就是混音。
- * 用的是用户实时听到的同一套采样钢琴、音频轨和压缩设置，只是换成 OfflineAudioContext 一次性算完。
- */
+/** 离线频谱：对渲染好的 PCM 做 2048 点 FFT，输出与 AnalyserNode 同格式的 0..255 频谱柱 */
+const fftN = 2048;
+const fftRe = new Float32Array(fftN);
+const fftIm = new Float32Array(fftN);
+function computeSpectrum(buffer: AudioBuffer, time: number, out: Uint8Array): void {
+  const sr = buffer.sampleRate;
+  const endIdx = Math.floor(time * sr);
+  const left = buffer.getChannelData(0);
+  const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
+  for (let i = 0; i < fftN; i++) {
+    const idx = endIdx - fftN + i;
+    const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (fftN - 1));
+    const v = idx >= 0 && idx < left.length ? (left[idx] + (idx < right.length ? right[idx] : 0)) * 0.5 : 0;
+    fftRe[i] = v * w;
+    fftIm[i] = 0;
+  }
+  for (let i = 1, j = 0; i < fftN; i++) {
+    let bit = fftN >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      const tr = fftRe[i];
+      fftRe[i] = fftRe[j];
+      fftRe[j] = tr;
+      const ti = fftIm[i];
+      fftIm[i] = fftIm[j];
+      fftIm[j] = ti;
+    }
+  }
+  for (let len = 2; len <= fftN; len <<= 1) {
+    const ang = (-2 * Math.PI) / len;
+    const wr = Math.cos(ang);
+    const wi = Math.sin(ang);
+    for (let i = 0; i < fftN; i += len) {
+      let cr = 1;
+      let ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const ur = fftRe[i + k];
+        const ui = fftIm[i + k];
+        const vr = fftRe[i + k + len / 2] * cr - fftIm[i + k + len / 2] * ci;
+        const vi = fftRe[i + k + len / 2] * ci + fftIm[i + k + len / 2] * cr;
+        fftRe[i + k] = ur + vr;
+        fftIm[i + k] = ui + vi;
+        fftRe[i + k + len / 2] = ur - vr;
+        fftIm[i + k + len / 2] = ui - vi;
+        const ncr = cr * wr - ci * wi;
+        ci = cr * wi + ci * wr;
+        cr = ncr;
+      }
+    }
+  }
+  for (let b = 0; b < out.length; b++) {
+    const mag = Math.hypot(fftRe[b], fftIm[b]) / (fftN / 2);
+    const db = 20 * Math.log10(mag + 1e-9);
+    out[b] = Math.max(0, Math.min(255, Math.round(((db + 100) / 70) * 255)));
+  }
+}
+
 async function exportWav() {
   if (renderingWav) return;
   const state = transport.playbackState;
@@ -1286,6 +1364,10 @@ themeBtn.addEventListener("click", () => applyTheme(themeMode() === "dark" ? "li
 installPaperBackground();
 
 (function frame() {
+  if (offlineExport) {
+    requestAnimationFrame(frame);
+    return;
+  }
   let pos = transport.position;
   const duration = transport.endTime;
   if (transport.playing && pos >= duration) {

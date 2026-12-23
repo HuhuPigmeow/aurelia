@@ -1515,6 +1515,11 @@ export class PianoRoll {
   }
 
   // ---------- 绘制 ----------
+  /** 立即同步画一帧（离线导出逐帧渲染用，不依赖 rAF） */
+  renderNow() {
+    this.draw();
+  }
+
   private draw() {
     const { ctx, w, h } = this;
     this.syncFollow();

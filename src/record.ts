@@ -85,6 +85,9 @@ export class StageRecorder {
   private startedAt = 0;
   private frameIndex = 0;
   private encodeError: Error | null = null;
+  private manual = false;
+  /** 导出画布的纸张背景缓存：整段导出期间主题不变，画一次就够 */
+  private paperCache: HTMLCanvasElement | null = null;
   /** 真正开始播放的时刻（相对录制开始，秒）：音频前导静音就用它，保证音画同一基准 */
   private playOffset: number | null = null;
   /** 与录制并行跑的离线音频渲染 */
@@ -140,12 +143,72 @@ export class StageRecorder {
     this.size = stageSize(this.source.roll, this.source.stats);
     this.canvas.width = this.size.width;
     this.canvas.height = this.size.height;
+    this.paperCache = null;
     this.paintFrame();
     if (canUseWebCodecs()) {
       void this.startCodecs();
     } else {
       this.startMediaRecorder();
     }
+  }
+
+  /** 离线逐帧导出：创建封装器与编码器，但不跑实时循环（由调用方按 60fps 时间戳喂帧） */
+  async beginManual(fps: number): Promise<boolean> {
+    if (!canUseWebCodecs()) return false;
+    this.manual = true;
+    this.fps = fps;
+    this.size = stageSize(this.source.roll, this.source.stats);
+    this.canvas.width = this.size.width;
+    this.canvas.height = this.size.height;
+    this.paperCache = null;
+    this.paintFrame();
+    try {
+      await this.startCodecs();
+    } catch {
+      this.manual = false;
+      return false;
+    }
+    return !!this.videoEncoder;
+  }
+
+  /** 画当前合成画面并按给定时间戳（微秒）编码一帧 */
+  encodeStill(timestampUs: number, keyFrame: boolean): void {
+    const enc = this.videoEncoder;
+    if (!enc) return;
+    this.paintFrame();
+    const frame = new VideoFrame(this.canvas, {
+      timestamp: timestampUs,
+      duration: Math.round(1e6 / this.fps),
+    });
+    enc.encode(frame, { keyFrame });
+    frame.close();
+  }
+
+  get queueSize(): number {
+    return this.videoEncoder?.encodeQueueSize ?? 0;
+  }
+
+  /** 离线导出收尾：冲刷视频 → 编码音频 → 封装 MP4 */
+  async finishManual(audio: AudioBuffer | null, leader: number): Promise<RecordedVideo | null> {
+    if (!this.videoEncoder || !this.muxer || !this.target) return null;
+    const vid = this.videoEncoder;
+    this.videoEncoder = null;
+    try {
+      await vid.flush();
+    } catch {
+      /* 忽略 */
+    }
+    vid.close();
+    if (this.encodeError) throw this.encodeError;
+    this.audioPromise = audio ? Promise.resolve(audio) : null;
+    this.playOffset = leader;
+    await this.encodeAudio();
+    this.muxer.finalize();
+    const blob = new Blob([this.target.buffer], { type: "video/mp4" });
+    this.muxer = null;
+    this.target = null;
+    this.manual = false;
+    return { blob, mime: "video/mp4", ext: "mp4", width: this.size.width, height: this.size.height };
   }
 
   private async startCodecs(): Promise<void> {
@@ -186,6 +249,7 @@ export class StageRecorder {
       });
       this.startedAt = performance.now();
       this.frameIndex = 0;
+      if (this.manual) return; // 离线逐帧模式：由调用方按固定时间戳喂帧
       this.encodeFrame();
       // 离线音频渲染与录制并行：录完后不用再从零渲染整首曲子
       if (this.source.renderAudio && !this.audioPromise) {
@@ -286,10 +350,18 @@ export class StageRecorder {
     const { roll, stats } = this.source;
     const rr = roll.getBoundingClientRect();
     const sr = visibleBox(stats);
+    if (!this.paperCache) {
+      const paper = document.createElement("canvas");
+      paper.width = this.size.width;
+      paper.height = this.size.height;
+      const pctx = paper.getContext("2d")!;
+      pctx.setTransform(this.size.scale, 0, 0, this.size.scale, 0, 0);
+      paintPaperOpaque(pctx, this.size.cssW, this.size.cssH, rr.left, rr.top);
+      this.paperCache = paper;
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, this.size.width, this.size.height);
+    ctx.drawImage(this.paperCache, 0, 0);
     ctx.setTransform(this.size.scale, 0, 0, this.size.scale, 0, 0);
-    paintPaperOpaque(ctx, this.size.cssW, this.size.cssH, rr.left, rr.top);
     ctx.drawImage(roll, 0, 0, rr.width, rr.height);
     if (sr) ctx.drawImage(stats!, rr.width, 0, sr.width, sr.height);
   }
@@ -315,8 +387,8 @@ export class StageRecorder {
       await this.encodeAudio();
       const tAudio = performance.now();
       this.muxer.finalize();
-      const tEnd = performance.now();
-      console.info(`[record] flush=${Math.round(tFlush - tStop)}ms audio=${Math.round(tAudio - tFlush)}ms finalize=${Math.round(tEnd - tAudio)}ms`);
+      void tFlush;
+      void tAudio;
       const blob = new Blob([this.target.buffer], { type: "video/mp4" });
       this.muxer = null;
       this.target = null;
@@ -392,6 +464,5 @@ export class StageRecorder {
       /* 忽略 */
     }
     encoder.close();
-    console.info(`[record] render=${Math.round(tRender - t0)}ms aac=${Math.round(performance.now() - tRender)}ms`);
   }
 }

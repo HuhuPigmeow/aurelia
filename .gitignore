@@ -6,6 +6,7 @@ src-tauri/gen
 # Build artifacts & archives (upload to GitHub Releases instead)
 *.exe
 *.zip
+*.rar
 *.msi
 
 # OS / Editor / Logs

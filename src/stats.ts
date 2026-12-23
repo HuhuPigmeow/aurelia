@@ -103,6 +103,8 @@ export class StatsPanel {
   private analyser: AnalyserNode | null = null;
   private spectrumData = new Uint8Array(0);
   private spectrumOn = false;
+  /** 离线导出时直接喂频谱数据（没有 AnalyserNode 可用） */
+  private spectrumOverride: Uint8Array | null = null;
   /** 上一次布局算出的和弦块顶端（录制/调试用） */
   chordTop = 0;
 
@@ -155,6 +157,12 @@ export class StatsPanel {
   }
 
   /** 指数平滑是否已经落回零：录制收尾等「所有动态静止」时用 */
+  /** 离线导出：直接给定频谱柱（0..255），不经过 AnalyserNode */
+  setSpectrumBands(bands: Uint8Array | null, on: boolean) {
+    this.spectrumOverride = bands;
+    this.spectrumOn = on;
+  }
+
   isSettled(): boolean {
     for (let i = 0; i < 12; i++) if (this.fast[i] > 0.005 || this.slow[i] > 0.005) return false;
     return true;
@@ -308,10 +316,15 @@ export class StatsPanel {
     const { ctx } = this;
     this.caption("AUDIO SPECTRUM", cx, top);
     const an = this.analyser;
-    if (!an || !an.frequencyBinCount) return;
-    if (this.spectrumData.length !== an.frequencyBinCount) this.spectrumData = new Uint8Array(an.frequencyBinCount);
-    const data = this.spectrumData;
-    an.getByteFrequencyData(data);
+    if (!this.spectrumOverride && (!an || !an.frequencyBinCount)) return;
+    let data: Uint8Array;
+    if (this.spectrumOverride) {
+      data = this.spectrumOverride;
+    } else {
+      if (this.spectrumData.length !== an!.frequencyBinCount) this.spectrumData = new Uint8Array(an!.frequencyBinCount);
+      data = this.spectrumData;
+      an!.getByteFrequencyData(this.spectrumData);
+    }
     const bars = 40;
     const gap = 2;
     const left = cx - width / 2;
