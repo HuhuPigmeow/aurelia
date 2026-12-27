@@ -68,7 +68,7 @@ let currentProjectName = "Untitled";
 const sessionTitle = $("session-title");
 
 function setSessionTitle(name: string) {
-  const clean = name.replace(/\.brp$/i, "").replace(/[\\/:*?"<>|]/g, " ").trim();
+  const clean = name.replace(/\.(brp|alp)$/i, "").replace(/[\\/:*?"<>|]/g, " ").trim();
   currentProjectName = clean || "Untitled";
   sessionTitle.textContent = currentProjectName;
   document.title = `${currentProjectName} — Aurelia`;
@@ -212,13 +212,14 @@ function saveProject() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${currentProjectName.replace(/[\\/:*?"<>|]/g, "_") || "aurelia"}.brp`;
+  a.download = `${currentProjectName.replace(/[\\/:*?"<>|]/g, "_") || "aurelia"}.alp`;
   a.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast("PROJECT SAVED");
+  toast(`PROJECT SAVED · ${data.notes.length} notes · ${fmtBytes(blob.size)}`);
 }
 
 const safeName = () => (currentProjectName || "aurelia").replace(/[\\/:*?"<>|]/g, "_");
+const fmtBytes = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(2)} MB` : `${(bytes / 1024).toFixed(1)} KB`;
 
 function downloadBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -237,8 +238,9 @@ function exportMidi() {
     return;
   }
   const bytes = encodeMidi(data);
-  downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: "audio/midi" }), `${safeName()}.mid`);
-  toast("MIDI SAVED");
+  const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "audio/midi" });
+  downloadBlob(blob, `${safeName()}.mid`);
+  toast(`MIDI SAVED · ${data.notes.length} notes · ${fmtBytes(blob.size)}`);
 }
 
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
@@ -279,8 +281,8 @@ async function exportVideo() {
   roll.invalidate();
   document.body.classList.add("recording");
 
-  // 离线逐帧：每帧固定 1/60 秒，不依赖实时渲染速度，画面帧数稳定在 60
-  const fps = 60;
+  // 离线逐帧：每帧固定 1/fps 秒，不依赖实时渲染速度，帧数稳定
+  const fps = export60 ? 60 : 30;
   const leader = 1.0;
   const tail = 0.5;
   const start = transport.minPosition;
@@ -296,7 +298,7 @@ async function exportVideo() {
     renderAudio: recordState.midi || recordState.audio ? async () => null : undefined,
   });
   try {
-    const manual = await recorder.beginManual(fps);
+    const manual = await recorder.beginManual(fps, exportHigh ? "high" : "standard");
     if (!manual) {
       toast("VIDEO EXPORT NOT SUPPORTED ON THIS DEVICE");
       return;
@@ -472,7 +474,7 @@ async function loadProject(file: File) {
   const maxId = data.files.reduce((max, f) => Math.max(max, f.id), 0);
   reserveFileIdsAfter(maxId);
   audioTracks = nextAudio;
-  setSessionTitle(String(raw.name || file.name.replace(/\.brp$/i, "")));
+  setSessionTitle(String(raw.name || file.name.replace(/\.(brp|alp)$/i, "")));
   history.clear();
   roll.setData(data);
   mutedAudioTracks.clear();
@@ -498,7 +500,7 @@ async function loadProject(file: File) {
 async function importFiles(files: File[]): Promise<boolean> {
   const midis = files.filter((f) => /\.(mid|midi)$/i.test(f.name));
   const audios = files.filter((f) => /\.(wav|mp3)$/i.test(f.name));
-  const projects = files.filter((f) => /\.brp$/i.test(f.name));
+  const projects = files.filter((f) => /\.(brp|alp)$/i.test(f.name));
   if (projects.length) {
     if (files.length !== 1) {
       flashStatus("OPEN A PROJECT FILE BY ITSELF");
@@ -1020,6 +1022,30 @@ const perfFields = {
   snapProgress: $<HTMLInputElement>("perf-snap-progress"),
   displayBars: $<HTMLInputElement>("perf-bars"),
 };
+// 导出设置：60/30 帧、是否原画质量
+let export60 = true;
+let exportHigh = true;
+try {
+  const raw = JSON.parse(localStorage.getItem("br.export") ?? "null") as { fps?: number; quality?: string } | null;
+  if (raw) {
+    export60 = raw.fps !== 30;
+    exportHigh = raw.quality !== "standard";
+  }
+} catch { /* 默认值 */ }
+const export60Input = $<HTMLInputElement>("perf-export-60");
+const exportHighInput = $<HTMLInputElement>("perf-export-hq");
+export60Input.checked = export60;
+exportHighInput.checked = exportHigh;
+function saveExportSettings() {
+  export60 = export60Input.checked;
+  exportHigh = exportHighInput.checked;
+  try {
+    localStorage.setItem("br.export", JSON.stringify({ fps: export60 ? 60 : 30, quality: exportHigh ? "original" : "standard" }));
+  } catch { /* 忽略 */ }
+}
+export60Input.addEventListener("input", saveExportSettings);
+exportHighInput.addEventListener("input", saveExportSettings);
+
 for (const key of ["showMidi", "showMidiProgress", "showAudio", "showPlayhead", "showChurchMode", "showChord", "showFifths", "showRadar", "showSpectrum", "continuousLinear", "snapProgress"] as const) {
   perfFields[key].checked = roll.performanceOptions[key];
 }
@@ -1407,6 +1433,24 @@ installPaperBackground();
 
 renderBpm();
 refreshAll();
+
+/** 从命令行参数打开工程（资源管理器里双击 .alp / .brp） */
+async function openStartupProject() {
+  const tauri = (window as unknown as { __TAURI__?: { core?: { invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T> } } }).__TAURI__;
+  if (!tauri?.core?.invoke) return;
+  try {
+    const path = await tauri.core.invoke<string | null>("initial_file");
+    if (!path || !/\.(alp|brp)$/i.test(path)) return;
+    const text = await tauri.core.invoke<string>("read_text_file", { path });
+    const name = path.split(/[\\/]/).pop() || "project.alp";
+    const file = new File([text], name, { type: "application/json" });
+    await loadProject(file);
+    dismissStartup();
+  } catch (err) {
+    toast("PROJECT ERROR: " + (err as Error).message);
+  }
+}
+void openStartupProject();
 
 // 字体就绪后重绘：canvas 不会自动使用随后加载的 webfont，必须显式 load 一次
 const FONT_SPECS = [

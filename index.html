@@ -62,6 +62,9 @@
             <span class="panel-cap">Timing</span>
             <label class="perf-range">MIDI delay <span class="perf-field"><input id="perf-delay-sec" type="number" min="0" max="120" step="0.1" value="0" /><u>s</u></span></label>
             <label class="perf-range">or <span class="perf-field"><input id="perf-delay-beat" type="number" min="0" max="64" step="0.25" value="0" /><u>× 1/4</u></span></label>
+            <span class="panel-cap">Export</span>
+            <label><input id="perf-export-60" type="checkbox" checked /><i></i>60 FPS video</label>
+            <label><input id="perf-export-hq" type="checkbox" checked /><i></i>Original quality</label>
           </div>
         </div>
         <div id="save" class="dd">
@@ -140,7 +143,7 @@
       </div>
     </div>
 
-    <input id="file" type="file" accept=".mid,.midi,.wav,.mp3,.brp" multiple hidden />
+    <input id="file" type="file" accept=".mid,.midi,.wav,.mp3,.brp,.alp" multiple hidden />
     <script type="module" src="/src/main.ts"></script>
     <div id="toast" hidden></div>
 </body>

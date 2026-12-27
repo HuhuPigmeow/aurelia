@@ -86,6 +86,8 @@ export class StageRecorder {
   private frameIndex = 0;
   private encodeError: Error | null = null;
   private manual = false;
+  /** 导出画质：high = 原画（高码率 + quality 模式） */
+  private quality: "standard" | "high" = "standard";
   /** 导出画布的纸张背景缓存：整段导出期间主题不变，画一次就够 */
   private paperCache: HTMLCanvasElement | null = null;
   /** 真正开始播放的时刻（相对录制开始，秒）：音频前导静音就用它，保证音画同一基准 */
@@ -153,10 +155,11 @@ export class StageRecorder {
   }
 
   /** 离线逐帧导出：创建封装器与编码器，但不跑实时循环（由调用方按 60fps 时间戳喂帧） */
-  async beginManual(fps: number): Promise<boolean> {
+  async beginManual(fps: number, quality: "standard" | "high" = "standard"): Promise<boolean> {
     if (!canUseWebCodecs()) return false;
     this.manual = true;
     this.fps = fps;
+    this.quality = quality;
     this.size = stageSize(this.source.roll, this.source.stats);
     this.canvas.width = this.size.width;
     this.canvas.height = this.size.height;
@@ -235,15 +238,18 @@ export class StageRecorder {
           this.encodeError = err;
         },
       });
+      const hq = this.quality === "high";
       this.videoEncoder.configure({
         codec,
         width: this.size.width,
         height: this.size.height,
         framerate: this.fps,
         // 码率封顶：以前按 w*h*fps*0.12 算，4K 会到 60Mbps，硬件编码器跟不上、播放完还要排很久队
-        bitrate: Math.min(16_000_000, Math.round(this.size.width * this.size.height * this.fps * 0.05)),
+        bitrate: hq
+          ? Math.min(60_000_000, Math.round(this.size.width * this.size.height * this.fps * 0.25))
+          : Math.min(16_000_000, Math.round(this.size.width * this.size.height * this.fps * 0.05)),
         // realtime 让编码器优先跟速，排队积压时自动丢帧而不是无限堆积
-        latencyMode: "realtime",
+        latencyMode: hq ? "quality" : "realtime",
         // 优先用硬件编码器（没有硬件时会退回软件编码，配合 realtime 丢帧也不会堆积）
         hardwareAcceleration: "prefer-hardware",
       });

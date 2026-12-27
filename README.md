@@ -9,6 +9,12 @@ An open-source, free, minimalist MIDI visualizer desktop app.
 
 ## English Guide
 
+### What's New in v1.0.2
+- **Fixed-page playback fix**: Paged mode no longer skips blank pages or empty sections—page turns advance strictly by bar without unexpectedly seeking the audio.
+- **`.alp` project format & file association**: Project files now use `.alp` (with backward compatibility for `.brp`), register HKCU file associations with the app icon, and support opening directly via double-click or command line (no console popup on startup).
+- **MP4 export options**: Added **60 FPS video** (30 / 60 fps toggle) and **Original quality** (60 Mbps) presets.
+- **Export toast details**: MIDI and project save notifications now show note count and file size.
+
 ### What's New in v1.0.1
 - **Offline 60fps MP4 Export**: Switched from real-time capture to deterministic frame-by-frame rendering (1/60s fixed step) with offline 48kHz AAC audio muxing (`mp4-muxer`), offline 2048-point FFT spectrum, and progress percentage toast—eliminating frame drops and audio/video drift.
 
@@ -67,6 +73,12 @@ An open-source, free, minimalist MIDI visualizer desktop app.
 ---
 
 ## 中文说明
+
+### v1.0.2 更新
+- **固定分页修复**：分页播放不再跳过空白页/空白段，严格按小节换页，避免音频被意外 seek 跳过。
+- **`.alp` 工程格式与文件关联**：工程文件后缀改为 `.alp`（兼容读取旧 `.brp`）；注册 HKCU 文件关联与图标，支持双击或命令行直接打开（启动时不再闪控制台弹窗）。
+- **MP4 导出选项增强**：新增 **60 FPS video**（30 / 60 帧切换）与 **Original quality**（60 Mbps 原画档）两个选项。
+- **导出提示完善**：MIDI 与工程保存提示新增音符数与文件大小。
 
 ### v1.0.1 更新
 - **MP4 离线逐帧渲染（稳定 60fps）**：由实时录屏改为固定 1/60 秒步进的离线逐帧渲染，音频同步离线渲染并编码为 AAC 后经 `mp4-muxer` 封装（含 2048 点离线 FFT 频谱与进度百分比提示），不再掉帧或音画不同步。

@@ -1,6 +1,6 @@
 [package]
 name = "aurelia"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
 license = "MIT"
 
@@ -10,7 +10,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 
-# 体积优化：单个 exe 通常 3~8 MB（依赖系统自带的 WebView2）
+# 体积优化：单 exe 通常 3~8 MB（依赖系统自带的 WebView2）
 [profile.release]
 opt-level = "s"
 lto = true

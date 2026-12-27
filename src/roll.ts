@@ -344,39 +344,10 @@ export class PianoRoll {
   }
 
   /**
-   * 起播前调用：固定分页下，如果播放线所在页与上次绘制的页不同（如播完后复位到第一页），
-   * 先把播放线对齐到该页首个音，避免“先开始播放、下一帧再跳转”造成的重复起播（听感和画面都会顿一下）。
+   * 起播前调用。固定分页按小节走，不再对齐到「本页第一个音符」，
+   * 否则页首的空白会被跳过去（音频也会被 seek 跳掉）。
    */
-  alignBeforePlay() {
-    const d = this.data;
-    if (!d || this.mode !== "perform" || this.performanceOptions.continuousLinear) return;
-    const L = this.performPageTicks();
-    const idx = Math.max(0, Math.floor(secToTick(d, Math.max(this.playhead, 0)) / L));
-    if (idx !== this.lastPerformPageIndex) this.alignFixedModeToFirstNote(idx);
-  }
-
-  private alignFixedModeToFirstNote(pageIndex?: number) {
-    const d = this.data;
-    if (!d?.notes.length) return;
-    const pageTicks = this.performPageTicks();
-    const currentTick = Math.max(0, secToTick(d, this.playhead));
-    const idx = pageIndex ?? Math.floor(currentTick / pageTicks);
-    const pageStart = idx * pageTicks;
-    const pageEnd = pageStart + pageTicks;
-    const first = d.notes.find(n => n.channel !== 9 && n.startTick >= pageStart && n.startTick < pageEnd)
-      ?? d.notes.find(n => n.channel !== 9 && n.startTick >= pageEnd)
-      ?? d.notes.find(n => n.channel !== 9);
-    if (!first) return;
-    const targetPage = Math.floor(first.startTick / pageTicks);
-    const startSec = tickToSec(d, targetPage * pageTicks);
-    const endSec = tickToSec(d, (targetPage + 1) * pageTicks);
-    this.performPageOffset = (first.start - startSec) / Math.max(endSec - startSec, 1e-6);
-    this.lastPerformPageIndex = targetPage;
-    // 播放中翻页时，如果只差几十毫秒，就不要真的跳转（跳转会让声音重新起播，比这点偏差更明显）
-    if (this.playing && Math.abs(first.start - this.playhead) < 0.05) return;
-    this.playhead = first.start;
-    this.onSeek(first.start, this.playing);
-  }
+  alignBeforePlay() {}
 
   private setPlayheadRatio(ratio: number) {
     const opts = this.performanceOptions;
@@ -495,7 +466,6 @@ export class PianoRoll {
     this.drag = null;
     if (m === "perform") {
       this.fitPerformPitch();
-      if (!this.performanceOptions.continuousLinear) this.alignFixedModeToFirstNote();
     }
     this.updateCursor();
     this.invalidate();
@@ -1492,11 +1462,7 @@ export class PianoRoll {
           if (d.endTick > 0 && tk >= d.endTick) tk = d.endTick - 1;
           return Math.max(0, Math.floor(tk / L));
         };
-        let idx = pageIdx();
-        if (this.playing && idx !== this.lastPerformPageIndex) {
-          this.alignFixedModeToFirstNote(idx);
-          idx = pageIdx();
-        }
+        const idx = pageIdx();
         this.lastPerformPageIndex = idx;
         // 页起点整体左移一个延时：第 0 页从音频最前开始，MIDI 音符自然落在段内靠右处
         const pageStart = (d ? tickToSec(d, idx * L) : 0) - this.midiDelay;
