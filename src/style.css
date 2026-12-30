@@ -412,6 +412,56 @@ button#btn-play:hover, button#btn-reset:hover { color: var(--gold-deep); }
 }
 .dd-menu tr:last-child td { border-bottom: 0; }
 .dd-menu tr:hover td { background: var(--gold-10); color: var(--ink); }
+#save-menu { min-width: 178px; }
+#save-menu .save-row-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#save-menu .save-caret { color: var(--ink-42); font-size: 9px; line-height: 1; transition: transform 0.14s ease, color 0.14s ease; }
+#save-menu tr.save-mp4-row.open td { color: var(--ink); background: var(--gold-10); }
+#save-menu tr.save-mp4-row.open .save-caret { transform: rotate(90deg); color: var(--gold-deep); }
+#save-menu tr.save-sub-row > td { padding: 10px 15px 12px; cursor: default; background: rgba(197, 160, 89, 0.035); }
+#save-menu tr.save-sub-row:hover > td { background: rgba(197, 160, 89, 0.035); color: var(--ink-55); }
+.save-sub-panel { display: flex; flex-direction: column; gap: 9px; }
+.save-sub-panel label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--ink-70);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.save-sub-panel label:hover { color: var(--ink); }
+.save-sub-panel input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.save-sub-panel label i {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--ink-30);
+  flex: 0 0 8px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.save-sub-panel input[type="checkbox"]:checked + i { background: var(--gold); border-color: var(--gold); }
+.save-sub-go {
+  margin-top: 2px;
+  width: 100%;
+  padding: 5px 10px;
+  border: 1px solid var(--gold-60);
+  background: var(--gold-10);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 8.5px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.save-sub-go:hover { background: var(--gold-20); border-color: var(--gold); }
 #snap-menu td { text-transform: uppercase; font-size: 9px; letter-spacing: 0.22em; }
 #snap-menu tr.on td { color: var(--ink); }
 #snap-menu tr.on td::before { content: "◆ "; color: var(--gold); font-size: 5px; vertical-align: 2px; }
@@ -870,6 +920,10 @@ html[data-theme="dark"] #perform-panel {
 html[data-theme="dark"] #perform-panel input[type="number"] { background: transparent; }
 html[data-theme="dark"] .dd-menu { background: #211e19; border-color: rgba(237, 231, 218, 0.16); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5); }
 html[data-theme="dark"] .dd-menu tr:hover { background: rgba(201, 164, 94, 0.10); }
+html[data-theme="dark"] #save-menu tr.save-mp4-row.open td { background: rgba(201, 164, 94, 0.10); color: var(--ink); }
+html[data-theme="dark"] #save-menu tr.save-sub-row > td,
+html[data-theme="dark"] #save-menu tr.save-sub-row:hover > td { background: rgba(201, 164, 94, 0.04); color: var(--ink-55); }
+html[data-theme="dark"] #save-menu tr.save-sub-row:hover { background: transparent; }
 
 /* 演奏页设置里的数字框：隐藏原生箭头，换成 BPM 同款细小双三角 */
 #perform-panel input[type="number"] {

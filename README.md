@@ -9,6 +9,11 @@ An open-source, free, minimalist MIDI visualizer desktop app.
 
 ## English Guide
 
+### What's New in v1.0.3
+- **Custom save location for all exports**: All `SAVE` exports (MIDI / MP4 / WAV / Project) now open a native Save As dialog in the desktop app with remembered save folder and chunked writing (falling back to File System Access API / browser download in browser mode).
+- **`SAVE → MP4` submenu**: Moved `60 FPS video` and `Original quality` toggles into an expandable `SAVE → MP4` submenu.
+- **Cleaner Project save toast**: Project export notifications now display file size without note count.
+
 ### What's New in v1.0.2
 - **Fixed-page playback fix**: Paged mode no longer skips blank pages or empty sections—page turns advance strictly by bar without unexpectedly seeking the audio.
 - **`.alp` project format & file association**: Project files now use `.alp` (with backward compatibility for `.brp`), register HKCU file associations with the app icon, and support opening directly via double-click or command line (no console popup on startup).
@@ -73,6 +78,11 @@ An open-source, free, minimalist MIDI visualizer desktop app.
 ---
 
 ## 中文说明
+
+### v1.0.3 更新
+- **全部导出支持自选保存目录**：所有 `SAVE` 导出（MIDI / MP4 / WAV / 工程文件）在桌面端均弹出原生「另存为」对话框，支持记忆上次保存目录与分块写入（浏览器模式自动走 `showSaveFilePicker` 或回退下载）。
+- **`SAVE → MP4` 展开子栏**：`60 FPS video` 与 `Original quality` 移入 `SAVE → MP4` 展开子栏中统一设置。
+- **工程导出提示精简**：工程保存完成提示去掉音符数，仅显示文件大小。
 
 ### v1.0.2 更新
 - **固定分页修复**：分页播放不再跳过空白页/空白段，严格按小节换页，避免音频被意外 seek 跳过。

@@ -186,7 +186,105 @@ function toast(msg: string, ms = 3200) {
   }, ms);
 }
 
-function saveProject() {
+type PickedFileHandle = {
+  createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
+};
+type SaveTarget =
+  | { kind: "tauri"; path: string }
+  | { kind: "picker"; handle: PickedFileHandle }
+  | { kind: "download"; name: string };
+
+const tauriInvoke = () =>
+  (window as unknown as { __TAURI__?: { core?: { invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T> } } })
+    .__TAURI__?.core?.invoke;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(bin);
+}
+
+const parentDirOf = (p: string) => {
+  const idx = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
+  return idx > 0 ? p.slice(0, idx) : "";
+};
+
+async function pickSaveTarget(defaultName: string, ext: string, filterLabel: string, mime: string): Promise<SaveTarget | null> {
+  const invoke = tauriInvoke();
+  if (invoke) {
+    let initialDir: string | null = null;
+    try {
+      initialDir = localStorage.getItem("br.saveDir");
+    } catch { /* ignore */ }
+    const path = await invoke<string | null>("pick_save_path", {
+      defaultName,
+      ext,
+      filterLabel,
+      initialDir,
+    });
+    if (!path) return null;
+    const dir = parentDirOf(path);
+    if (dir) {
+      try {
+        localStorage.setItem("br.saveDir", dir);
+      } catch { /* ignore */ }
+    }
+    return { kind: "tauri", path };
+  }
+  const picker = (window as unknown as {
+    showSaveFilePicker?: (opts: {
+      suggestedName?: string;
+      types?: { description: string; accept: Record<string, string[]> }[];
+    }) => Promise<PickedFileHandle>;
+  }).showSaveFilePicker;
+  if (typeof picker === "function") {
+    try {
+      const handle = await picker({
+        suggestedName: defaultName,
+        types: [{ description: filterLabel, accept: { [mime]: ["." + ext] } }],
+      });
+      return { kind: "picker", handle };
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") return null;
+      return { kind: "download", name: defaultName };
+    }
+  }
+  return { kind: "download", name: defaultName };
+}
+
+async function writeSaveTarget(target: SaveTarget, blob: Blob): Promise<void> {
+  if (target.kind === "tauri") {
+    const invoke = tauriInvoke();
+    if (!invoke) throw new Error("Desktop file writer unavailable");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const chunkSize = 3 * 1024 * 1024;
+    if (bytes.length === 0) {
+      await invoke("write_file_chunk", { path: target.path, dataB64: "", append: false });
+      return;
+    }
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      const slice = bytes.subarray(offset, offset + chunkSize);
+      await invoke("write_file_chunk", {
+        path: target.path,
+        dataB64: bytesToBase64(slice),
+        append: offset > 0,
+      });
+    }
+    return;
+  }
+  if (target.kind === "picker") {
+    const writable = await target.handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+    return;
+  }
+  downloadBlob(blob, target.name);
+}
+
+async function saveProject() {
   const project: BrpProject = {
     version: 1,
     name: currentProjectName,
@@ -208,14 +306,15 @@ function saveProject() {
     toast("AUDIO TRACK CANNOT BE EMBEDDED");
     return;
   }
-  const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${currentProjectName.replace(/[\\/:*?"<>|]/g, "_") || "aurelia"}.alp`;
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast(`PROJECT SAVED · ${data.notes.length} notes · ${fmtBytes(blob.size)}`);
+  try {
+    const target = await pickSaveTarget(`${safeName()}.alp`, "alp", "Aurelia Project", "application/json");
+    if (!target) return;
+    const blob = new Blob([JSON.stringify(project)], { type: "application/json" });
+    await writeSaveTarget(target, blob);
+    toast(`PROJECT SAVED · ${fmtBytes(blob.size)}`);
+  } catch (err) {
+    toast("SAVE FAILED: " + (err as Error).message);
+  }
 }
 
 const safeName = () => (currentProjectName || "aurelia").replace(/[\\/:*?"<>|]/g, "_");
@@ -231,16 +330,22 @@ function downloadBlob(blob: Blob, name: string) {
 }
 
 /** 导出编辑后的 MIDI（tick、速度、拍号、每条轨道的音符与通道都写回） */
-function exportMidi() {
+async function exportMidi() {
   flushBpm();
   if (!data.notes.length) {
     toast("NOTHING TO EXPORT");
     return;
   }
-  const bytes = encodeMidi(data);
-  const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "audio/midi" });
-  downloadBlob(blob, `${safeName()}.mid`);
-  toast(`MIDI SAVED · ${data.notes.length} notes · ${fmtBytes(blob.size)}`);
+  try {
+    const target = await pickSaveTarget(`${safeName()}.mid`, "mid", "MIDI File", "audio/midi");
+    if (!target) return;
+    const bytes = encodeMidi(data);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "audio/midi" });
+    await writeSaveTarget(target, blob);
+    toast(`MIDI SAVED · ${data.notes.length} notes · ${fmtBytes(blob.size)}`);
+  } catch (err) {
+    toast("SAVE FAILED: " + (err as Error).message);
+  }
 }
 
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
@@ -273,31 +378,34 @@ async function exportVideo() {
   }
   recording = true;
   flushBpm();
-  if (page !== "perform") setPage("perform");
-  transport.pause();
-  transport.seek(transport.minPosition);
-  roll.playhead = transport.minPosition;
-  roll.playing = false;
-  roll.invalidate();
-  document.body.classList.add("recording");
-
-  // 离线逐帧：每帧固定 1/fps 秒，不依赖实时渲染速度，帧数稳定
-  const fps = export60 ? 60 : 30;
-  const leader = 1.0;
-  const tail = 0.5;
-  const start = transport.minPosition;
-  const end = Math.max(transport.endTime, start + 0.05);
-  const totalFrames = Math.max(2, Math.ceil((leader + (end - start) + tail) * fps));
-  const recordState = transport.playbackState;
-  const recorder = new StageRecorder({
-    roll: $("roll") as HTMLCanvasElement,
-    stats: $("stats") as HTMLCanvasElement,
-    audio: transport.getRecordStream(),
-    leader,
-    // 只用来告诉封装器「要建音轨」；真正的 PCM 在 finishManual 里直接传
-    renderAudio: recordState.midi || recordState.audio ? async () => null : undefined,
-  });
   try {
+    const target = await pickSaveTarget(`${safeName()}.mp4`, "mp4", "MP4 Video", "video/mp4");
+    if (!target) return;
+
+    if (page !== "perform") setPage("perform");
+    transport.pause();
+    transport.seek(transport.minPosition);
+    roll.playhead = transport.minPosition;
+    roll.playing = false;
+    roll.invalidate();
+    document.body.classList.add("recording");
+
+    // 离线逐帧：每帧固定 1/fps 秒，不依赖实时渲染速度，帧数稳定
+    const fps = export60 ? 60 : 30;
+    const leader = 1.0;
+    const tail = 0.5;
+    const start = transport.minPosition;
+    const end = Math.max(transport.endTime, start + 0.05);
+    const totalFrames = Math.max(2, Math.ceil((leader + (end - start) + tail) * fps));
+    const recordState = transport.playbackState;
+    const recorder = new StageRecorder({
+      roll: $("roll") as HTMLCanvasElement,
+      stats: $("stats") as HTMLCanvasElement,
+      audio: transport.getRecordStream(),
+      leader,
+      // 只用来告诉封装器「要建音轨」；真正的 PCM 在 finishManual 里直接传
+      renderAudio: recordState.midi || recordState.audio ? async () => null : undefined,
+    });
     const manual = await recorder.beginManual(fps, exportHigh ? "high" : "standard");
     if (!manual) {
       toast("VIDEO EXPORT NOT SUPPORTED ON THIS DEVICE");
@@ -347,7 +455,7 @@ async function exportVideo() {
       toast("RECORDING FAILED");
       return;
     }
-    downloadBlob(result.blob, `${safeName()}.${result.ext}`);
+    await writeSaveTarget(target, result.blob);
     toast(`VIDEO SAVED · ${result.ext.toUpperCase()} ${result.width}×${result.height}`);
   } catch (err) {
     toast("RECORDING FAILED: " + (err as Error).message);
@@ -425,8 +533,10 @@ async function exportWav() {
     return;
   }
   renderingWav = true;
-  toast("RENDERING WAV…", 30000);
   try {
+    const target = await pickSaveTarget(`${safeName()}.wav`, "wav", "WAV Audio", "audio/wav");
+    if (!target) return;
+    toast("RENDERING WAV…", 30000);
     const { blob, seconds } = await renderPieceToWav({
       data,
       includeMidi: state.midi,
@@ -435,7 +545,7 @@ async function exportWav() {
       audioTracks: state.audioTracks,
       delay: transport.midiDelay,
     });
-    downloadBlob(blob, `${safeName()}.wav`);
+    await writeSaveTarget(target, blob);
     const mb = (blob.size / (1024 * 1024)).toFixed(1);
     toast(`WAV SAVED · ${seconds.toFixed(1)}s · ${mb} MB`);
   } catch (err) {
@@ -983,10 +1093,7 @@ document.addEventListener(
     const t = e.target as Node;
     if (!snapWrap.contains(t)) snapMenu.hidden = true;
     if (!filesWrap.contains(t)) filesMenu.hidden = true;
-    if (!saveWrap.contains(t)) {
-      $("save-menu").hidden = true;
-      $<HTMLButtonElement>("btn-save").setAttribute("aria-expanded", "false");
-    }
+    if (!saveWrap.contains(t)) closeSaveMenu();
   },
   true,
 );
@@ -1134,23 +1241,48 @@ const setClean = (on: boolean) => {
 const toggleClean = () => setClean(!document.body.classList.contains("clean"));
 
 $("btn-open").addEventListener("click", () => fileInput.click());
-// SAVE：先选导出格式（MIDI / MP4 / 工程文件）
+// SAVE：先选导出格式（MIDI / MP4 / WAV / 工程文件），MP4 下展开画质开关
 const saveBtn = $<HTMLButtonElement>("btn-save");
 const saveMenu = $("save-menu");
 const saveWrap = $("save");
-saveBtn.addEventListener("click", () => {
-  saveMenu.hidden = !saveMenu.hidden;
-  saveBtn.setAttribute("aria-expanded", String(!saveMenu.hidden));
-});
-saveMenu.addEventListener("click", (e) => {
-  const tr = (e.target as HTMLElement).closest<HTMLElement>("tr");
-  if (!tr) return;
+const saveMp4Row = saveMenu.querySelector<HTMLElement>('tr[data-act="mp4-toggle"]')!;
+const saveMp4Sub = $("save-mp4-sub");
+function closeSaveMenu() {
   saveMenu.hidden = true;
   saveBtn.setAttribute("aria-expanded", "false");
-  if (tr.dataset.act === "midi") exportMidi();
-  else if (tr.dataset.act === "mp4") void exportVideo();
+  saveMp4Sub.hidden = true;
+  saveMp4Row.classList.remove("open");
+  saveMp4Row.setAttribute("aria-expanded", "false");
+}
+saveBtn.addEventListener("click", () => {
+  if (saveMenu.hidden) {
+    saveMenu.hidden = false;
+    saveBtn.setAttribute("aria-expanded", "true");
+  } else {
+    closeSaveMenu();
+  }
+});
+saveMenu.addEventListener("click", (e) => {
+  const target = e.target as HTMLElement;
+  if (target.closest("#btn-export-mp4")) {
+    closeSaveMenu();
+    void exportVideo();
+    return;
+  }
+  if (target.closest("#save-mp4-sub")) return;
+  const tr = target.closest<HTMLElement>("tr");
+  if (!tr) return;
+  if (tr.dataset.act === "mp4-toggle") {
+    const open = saveMp4Sub.hidden;
+    saveMp4Sub.hidden = !open;
+    saveMp4Row.classList.toggle("open", open);
+    saveMp4Row.setAttribute("aria-expanded", String(open));
+    return;
+  }
+  closeSaveMenu();
+  if (tr.dataset.act === "midi") void exportMidi();
   else if (tr.dataset.act === "wav") void exportWav();
-  else if (tr.dataset.act === "brp") saveProject();
+  else if (tr.dataset.act === "brp") void saveProject();
 });
 $("btn-new-project").addEventListener("click", dismissStartup);
 $("btn-open-project").addEventListener("click", () => {
@@ -1261,9 +1393,10 @@ window.addEventListener("keydown", (e) => {
     return;
   } else if (k === "h") toggleClean();
   else if (k === "escape") {
-    if (!snapMenu.hidden || !filesMenu.hidden) {
+    if (!snapMenu.hidden || !filesMenu.hidden || !saveMenu.hidden) {
       snapMenu.hidden = true;
       filesMenu.hidden = true;
+      closeSaveMenu();
     } else if (document.body.classList.contains("clean")) setClean(false);
     else roll.clearSelection();
   } else if ((k === "delete" || k === "backspace") && page === "edit") roll.deleteSelected();
@@ -1436,12 +1569,12 @@ refreshAll();
 
 /** 从命令行参数打开工程（资源管理器里双击 .alp / .brp） */
 async function openStartupProject() {
-  const tauri = (window as unknown as { __TAURI__?: { core?: { invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T> } } }).__TAURI__;
-  if (!tauri?.core?.invoke) return;
+  const invoke = tauriInvoke();
+  if (!invoke) return;
   try {
-    const path = await tauri.core.invoke<string | null>("initial_file");
+    const path = await invoke<string | null>("initial_file");
     if (!path || !/\.(alp|brp)$/i.test(path)) return;
-    const text = await tauri.core.invoke<string>("read_text_file", { path });
+    const text = await invoke<string>("read_text_file", { path });
     const name = path.split(/[\\/]/).pop() || "project.alp";
     const file = new File([text], name, { type: "application/json" });
     await loadProject(file);
